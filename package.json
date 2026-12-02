@@ -44,7 +44,7 @@
     "sonner": "^2.0.8",
     "svg-pan-zoom": "^3.6.2",
     "tailwind-merge": "^3.7.0",
-    "tar": "^7.5.23"
+    "tar": "^8.0.2"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
