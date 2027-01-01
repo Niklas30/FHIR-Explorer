@@ -1,11 +1,12 @@
 # FHIR-Explorer
 
-Local‑first HL7 FHIR® R4 **package importer**, **project/dataset manager**, and **resource editor**.
-FHIR-Explorer runs entirely in the browser: no backend required.
+FHIR-Explorer is an open-source HL7 FHIR® R4 package importer, project and dataset
+manager, and resource editor. Imports, editing, and validation run in the browser
+without an application backend.
 
 **Website:** [fhir-explorer.com](https://fhir-explorer.com) · **Editor:** [editor.fhir-explorer.com](https://editor.fhir-explorer.com)
 
-> Status: work in progress (internal tooling). APIs and UX may change.
+> Status: preview. APIs and the user interface may change.
 
 ## What it does
 
@@ -26,17 +27,15 @@ FHIR-Explorer runs entirely in the browser: no backend required.
 This application is designed for **local-first** usage:
 
 - Imported packages, cached resources, and datasets are stored **locally in your browser**.
-- There is **no server component** in the default setup.
+- The editor has no server-side storage for your projects or datasets.
 - Use the in‑app settings to clear local data when needed.
 
 If you work with sensitive data, treat your browser storage like any other local persistence layer.
 
 ### Outbound requests
 
-Nothing you import is sent to a server of ours — there is none. Package
-archives are fetched by **your browser, directly from the package registry**,
-so the only parties that see which packages you are interested in are the
-registries themselves:
+The editor does not send imported projects or resources to FHIR-Explorer.
+Your browser contacts the package registries directly:
 
 | Host | What it is asked for |
 | --- | --- |
@@ -54,7 +53,7 @@ expand on their own.
 
 - Next.js (App Router), React, TypeScript
 - Tailwind CSS + Radix UI
-- `@medplum/core` for parts of FHIR® handling/validation
+- FHIRPath for evaluating profile invariants
 - Mermaid for dependency graph visualization
 - IndexedDB / LocalStorage (local persistence)
 
@@ -62,13 +61,13 @@ expand on their own.
 
 ### Prerequisites
 
-- Node.js (recommended: **Node 22 LTS**)
+- Node.js **22.12 or newer** (CI uses Node 22)
 - npm
 
 ### Install
 
 ```bash
-npm install
+npm ci
 ```
 
 ### Run (dev)
@@ -121,6 +120,7 @@ docker compose --profile dev up --build dev
 - `npm run start` – run production server
 - `npm run lint` – ESLint
 - `npm test` – unit tests (Vitest)
+- `npm run test:watch` – rerun unit tests as files change
 
 ## Testing
 
@@ -140,6 +140,8 @@ npm run test:watch
 
 Unit tests use committed fixtures under `tests/fixtures/fhir-packages/`.
 At test start, fixtures are copied into a temporary directory and exposed via `FHIR_TEST_FIXTURE_ROOT`.
+Integration tests for the gematik directory run when the optional
+`sample-projekts/` directory is present next to this checkout.
 
 ## Project structure
 
@@ -150,18 +152,18 @@ At test start, fixtures are copied into a temporary directory and exposed via `F
 
 ## Contributing
 
-This repository is being prepared for a broader release.
-If you contribute internally:
-
-- Keep changes focused and well-scoped.
-- Add/adjust tests for non-trivial behavior.
-- Ensure `npm test` and `npm run lint` are green.
+Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md)
+for development setup and review checks, and [SECURITY.md](SECURITY.md) for
+private vulnerability reporting.
 
 ## Author
 
 Built by [Niklas Wende](https://www.niklaswen.de/projects/fhir-explorer), healthcare IT consultant and software developer.
 
 ## Legal
+
+Source code is available under the [Apache License 2.0](LICENSE).
+See [NOTICE](NOTICE) for attribution.
 
 FHIR® is a registered trademark of Health Level Seven International (HL7).
 Use of this trademark does not constitute endorsement by HL7.

@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { XIcon } from "lucide-react"
-import { Dialog as DialogPrimitive } from "radix-ui"
+import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { useI18n } from "@/components/i18n/I18nProvider"
 import { byLocale } from "@/lib/i18n/select"
 
