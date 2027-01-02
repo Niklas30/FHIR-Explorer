@@ -3,7 +3,6 @@
 import { toast } from "sonner";
 import {
   createDatasetResourceId,
-  removeDatasetResource,
   type DatasetResource,
 } from "@/lib/datasets/content";
 import type { StructureDefinition } from "@/lib/fhir-editor/registry";
@@ -28,12 +27,9 @@ const cloneContent = (content: Record<string, unknown>) =>
     ? structuredClone(content)
     : (JSON.parse(JSON.stringify(content)) as Record<string, unknown>);
 
-type PersistResources = (
-  next: DatasetResource[] | ((previous: DatasetResource[]) => DatasetResource[])
-) => void;
+type PersistResources = (update: (previous: DatasetResource[]) => DatasetResource[]) => boolean;
 
 type UseResourceActionsArgs = {
-  datasetId: string;
   persistResources: PersistResources;
   resolveStructureDefinition: (canonicalUrl: string) => StructureDefinition | null;
   text: { removeResourceConfirm: string; referenceTargetCreated: string };
@@ -43,7 +39,6 @@ type UseResourceActionsArgs = {
 
 /** CRUD actions on dataset resources, shared by the editor panels. */
 export const useDatasetResourceActions = ({
-  datasetId,
   persistResources,
   resolveStructureDefinition,
   text,
@@ -52,7 +47,7 @@ export const useDatasetResourceActions = ({
   const removeResource = (resourceId: string) => {
     const ok = window.confirm(text.removeResourceConfirm);
     if (!ok) return;
-    persistResources(removeDatasetResource(datasetId, resourceId));
+    persistResources((previous) => previous.filter((resource) => resource.id !== resourceId));
   };
 
   const exportResource = (resource: DatasetResource) => {
@@ -78,13 +73,13 @@ export const useDatasetResourceActions = ({
       lastSelectedAt: now,
     };
 
-    persistResources((previous) => [duplicated, ...previous]);
+    if (!persistResources((previous) => [duplicated, ...previous])) return;
     onResourceCreated(duplicated.id);
   };
 
   const createResource = (payload: { profileUrl: string; resourceId?: string }) => {
     const profileDefinition = resolveStructureDefinition(payload.profileUrl);
-    if (!profileDefinition) return;
+    if (!profileDefinition) return false;
     const resourceType = profileDefinition.type ?? profileDefinition.id ?? "Resource";
     const now = Date.now();
     const content: Record<string, unknown> = { resourceType };
@@ -105,8 +100,9 @@ export const useDatasetResourceActions = ({
       lastSelectedAt: now,
     };
 
-    persistResources((previous) => [nextResource, ...previous]);
+    if (!persistResources((previous) => [nextResource, ...previous])) return false;
     onResourceCreated(nextResource.id);
+    return true;
   };
 
   const createReferenceTarget = (target: ReferenceCreationTarget): string | null => {
@@ -131,7 +127,7 @@ export const useDatasetResourceActions = ({
 
     // The new target stays in the background; the user keeps editing the
     // resource that references it and can navigate via the reference field.
-    persistResources((previous) => [nextResource, ...previous]);
+    if (!persistResources((previous) => [nextResource, ...previous])) return null;
     const reference = `${target.resourceType}/${contentId}`;
     toast.success(formatTemplate(text.referenceTargetCreated, { reference }));
     return reference;

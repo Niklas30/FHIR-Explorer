@@ -1,4 +1,5 @@
-import { logger } from "@/lib/logger";
+import { createDatasetResourceId, type DatasetResource } from "./content";
+import { loadDatasetStore, removeDatasetStore, updateDatasetStore } from "./local-store";
 
 export type DatasetRecord = {
   id: string;
@@ -7,68 +8,65 @@ export type DatasetRecord = {
   createdAt: number;
 };
 
-const STORAGE_KEY = "fhir-explorer-datasets";
+const sortDatasetsByNewest = (a: DatasetRecord, b: DatasetRecord) => b.createdAt - a.createdAt;
 
-const sortByNewest = (a: DatasetRecord, b: DatasetRecord) => b.createdAt - a.createdAt;
+export const loadDatasets = (): DatasetRecord[] => loadDatasetStore().datasets;
 
-export const loadDatasets = (): DatasetRecord[] => {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as DatasetRecord[];
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter(
-        (entry) =>
-          entry &&
-          typeof entry.id === "string" &&
-          typeof entry.name === "string" &&
-          typeof entry.projectKey === "string" &&
-          typeof entry.createdAt === "number"
-      )
-      .sort(sortByNewest);
-  } catch (error) {
-    logger.error("Failed to load datasets", { error });
-    return [];
-  }
-};
+export const saveDatasets = (datasets: DatasetRecord[]) =>
+  updateDatasetStore((store) => {
+    store.datasets = datasets;
+  });
 
-export const saveDatasets = (datasets: DatasetRecord[]) => {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(datasets));
-  } catch (error) {
-    logger.error("Failed to save datasets", { error });
-  }
-};
+export const upsertDataset = (dataset: DatasetRecord): DatasetRecord[] =>
+  updateDatasetStore((store) => {
+    store.datasets = [dataset, ...store.datasets.filter((entry) => entry.id !== dataset.id)]
+      .sort(sortDatasetsByNewest);
+    return store.datasets;
+  });
 
-export const upsertDataset = (dataset: DatasetRecord): DatasetRecord[] => {
-  const existing = loadDatasets().filter((entry) => entry.id !== dataset.id);
-  const next = [dataset, ...existing].sort(sortByNewest);
-  saveDatasets(next);
-  return next;
-};
+type ImportedDataset = { dataset: DatasetRecord; resources: DatasetResource[] };
 
-export const removeDataset = (datasetId: string): DatasetRecord[] => {
-  const next = loadDatasets().filter((entry) => entry.id !== datasetId).sort(sortByNewest);
-  saveDatasets(next);
-  return next;
-};
+/** Commit the metadata and contents together, preserving datasets with a matching ID. */
+export const insertDatasets = (entries: ImportedDataset[]) =>
+  updateDatasetStore((store) => {
+    const taken = new Set(store.datasets.map(({ id }) => id));
+    const inserted = entries.map(({ dataset, resources }) => {
+      let id = dataset.id;
+      while (!id || taken.has(id) || Object.hasOwn(store.resources, id)) {
+        id = createDatasetResourceId();
+      }
+      taken.add(id);
+      let name = dataset.name;
+      if (id !== dataset.id) {
+        const names = new Set(store.datasets
+          .filter((entry) => entry.projectKey === dataset.projectKey)
+          .map((entry) => entry.name));
+        for (let suffix = 2; names.has(name); suffix += 1) {
+          name = `${dataset.name} (${suffix})`;
+        }
+      }
+      const record = { ...dataset, id, name };
+      store.datasets.push(record);
+      store.resources[id] = resources;
+      return record;
+    });
+    return { datasets: store.datasets.sort(sortDatasetsByNewest), inserted };
+  });
 
-export const removeDatasetsForProject = (projectKey: string): DatasetRecord[] => {
-  const next = loadDatasets()
-    .filter((entry) => entry.projectKey !== projectKey)
-    .sort(sortByNewest);
-  saveDatasets(next);
-  return next;
-};
+export const removeDataset = (datasetId: string): DatasetRecord[] =>
+  updateDatasetStore((store) => {
+    store.datasets = store.datasets.filter((entry) => entry.id !== datasetId);
+    delete store.resources[datasetId];
+    return store.datasets;
+  });
 
-export const clearDatasets = () => {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.removeItem(STORAGE_KEY);
-  } catch (error) {
-    logger.error("Failed to clear datasets", { error });
-  }
-};
+export const removeDatasetsForProject = (projectKey: string): DatasetRecord[] =>
+  updateDatasetStore((store) => {
+    for (const dataset of store.datasets) {
+      if (dataset.projectKey === projectKey) delete store.resources[dataset.id];
+    }
+    store.datasets = store.datasets.filter((entry) => entry.projectKey !== projectKey);
+    return store.datasets;
+  });
+
+export const clearDatasets = removeDatasetStore;

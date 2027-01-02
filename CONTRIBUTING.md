@@ -40,6 +40,15 @@ Before opening a PR, make sure these are green:
 - `npm test`
 - `npm run build`
 
+The Chromium regression test covers importing, editing, reloading, exporting,
+reimporting and a failed browser storage write. Install the browser once and
+run the suite after the production build.
+
+```bash
+npx playwright install chromium
+npm run test:e2e
+```
+
 ## Logging
 
 Please use the structured logger (`lib/logger.ts`) instead of `console.*`.

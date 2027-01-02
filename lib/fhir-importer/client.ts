@@ -187,12 +187,6 @@ export class ImporterClient {
 
     for (const pkg of packages) {
       const packageKey = pkg.key ?? buildPackageKey(pkg.id, pkg.version);
-      const existing = await this.storage.getPackage(packageKey);
-      if (existing) {
-        skipped += 1;
-        continue;
-      }
-
       const resources = (pkg.resources ?? []).map((resource, index) => {
         const content = resource.content as Record<string, unknown> | undefined;
         const resourceType = resource.resourceType ?? (content?.resourceType as string) ?? "Resource";
@@ -234,13 +228,11 @@ export class ImporterClient {
         resourceCount: resources.length,
       };
 
-      await this.storage.putPackage(record);
-      await this.storage.putResourceIndex(resourceIndex);
-      if (this.storeResourcePayloads) {
-        await this.storage.putResourcePayloads(resourcePayloads);
-      }
-
-      imported += 1;
+      const written = await this.storage.writePackage(
+        record, resourceIndex, this.storeResourcePayloads ? resourcePayloads : []
+      );
+      if (written) imported += 1;
+      else skipped += 1;
     }
 
     if (bundle.targetKey) {
@@ -277,12 +269,6 @@ export class ImporterClient {
     parsed: ParsedPackage,
     onProgress?: (progress: ImportProgress) => void
   ): Promise<ImportResult> {
-    const existing = await this.storage.getPackage(parsed.packageKey);
-    if (existing) {
-      onProgress?.({ phase: "completed", message: "Package already imported" });
-      return { status: "duplicate", packageKey: parsed.packageKey, warnings: [] };
-    }
-
     onProgress?.({ phase: "indexing", message: "Indexing resources" });
 
     const resourceIndex = buildResourceIndexEntries(parsed.resources);
@@ -310,11 +296,10 @@ export class ImporterClient {
       sessionId: state.sessionId,
     };
 
-    await this.storage.putPackage(record);
-    await this.storage.putResourceIndex(resourceIndex);
-
-    if (this.storeResourcePayloads) {
-      await this.storage.putResourcePayloads(resourcePayloads);
+    const written = await this.storage.writePackage(record, resourceIndex, resourcePayloads);
+    if (!written) {
+      onProgress?.({ phase: "completed", message: "Package already imported" });
+      return { status: "duplicate", packageKey: parsed.packageKey, warnings: [] };
     }
 
     await this.persistRangeSelections(parsed.id, parsed.version);

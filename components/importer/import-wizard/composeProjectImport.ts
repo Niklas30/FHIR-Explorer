@@ -1,6 +1,6 @@
 import JSZip from "jszip";
-import { hydrateDatasetResources, saveDatasetResources } from "@/lib/datasets/content";
-import { upsertDataset, type DatasetRecord } from "@/lib/datasets/storage";
+import { hydrateDatasetResources } from "@/lib/datasets/content";
+import { insertDatasets, type DatasetRecord } from "@/lib/datasets/storage";
 import { logger } from "@/lib/logger";
 import type {
   ComposeDatasetExport,
@@ -78,24 +78,20 @@ const importComposeBundle = async ({
     return text.failedComposeProjectImport;
   }
 
-  const datasets = bundle.datasets ?? [];
-  if (datasets.length > 0) {
-    for (const dataset of datasets) {
-      if (!dataset?.name) continue;
-      const datasetId = dataset.id ?? createDatasetId();
-      const record: DatasetRecord = {
-        id: datasetId,
-        name: dataset.name,
-        projectKey: dataset.projectKey ?? bundle.targetKey ?? "imported",
-        createdAt: Date.now(),
-      };
-      upsertDataset(record);
-      const resources = hydrateDatasetResources(
-        Array.isArray(dataset.resources) ? dataset.resources : []
-      );
-      saveDatasetResources(datasetId, resources);
-    }
-  }
+  const entries = (bundle.datasets ?? []).flatMap((dataset) => {
+    if (typeof dataset?.name !== "string" || !dataset.name.trim()) return [];
+    const record: DatasetRecord = {
+      id: typeof dataset.id === "string" ? dataset.id : createDatasetId(),
+      name: dataset.name,
+      projectKey: typeof dataset.projectKey === "string" ? dataset.projectKey : bundle.targetKey ?? "imported",
+      createdAt: Date.now(),
+    };
+    return [{
+      dataset: record,
+      resources: hydrateDatasetResources(Array.isArray(dataset.resources) ? dataset.resources : []),
+    }];
+  });
+  if (entries.length > 0) insertDatasets(entries);
 
   return format(text.composeProjectImported, {
     imported: result.imported,
