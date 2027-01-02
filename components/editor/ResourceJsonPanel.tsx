@@ -156,7 +156,7 @@ export const ResourceJsonPanel = ({
 
   const applyDraft = () => {
     if (!resource) return;
-    if (!parsedDraft.value) return;
+    if (!parsedDraft.value || draft === JSON.stringify(resource.content, null, 2)) return;
     onUpdateResource({
       ...resource,
       content: parsedDraft.value,

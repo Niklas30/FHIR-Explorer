@@ -33,3 +33,8 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Test editor in Chromium
+        run: npm run test:e2e

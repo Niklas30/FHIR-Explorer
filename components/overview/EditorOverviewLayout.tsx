@@ -105,7 +105,7 @@ type Props = {
   onDatasetInfoOpenChange: (open: boolean) => void;
   datasetInfoDataset: DatasetRecord | null;
   datasetInfoProjectSuggestions: Array<{ key: string; label: string }>;
-  onSaveDatasetInfo: (payload: { id: string; name: string; projectKey: string }) => void;
+  onSaveDatasetInfo: (payload: { id: string; name: string; projectKey: string }) => boolean;
 
   settingsOpen: boolean;
   onSettingsOpenChange: (open: boolean) => void;

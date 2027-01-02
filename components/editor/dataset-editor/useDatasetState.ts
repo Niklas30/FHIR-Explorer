@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { writeDatasetChange } from "@/components/overview/dataset-write";
+import { useI18n } from "@/components/i18n/I18nProvider";
 import type { DatasetRecord } from "@/lib/datasets/storage";
 import { loadDatasets } from "@/lib/datasets/storage";
 import type { DatasetResource } from "@/lib/datasets/content";
@@ -59,6 +61,7 @@ export const useDatasetEditorDatasetState = ({
   datasetId: string;
   title: string;
 }) => {
+  const { locale } = useI18n();
   const [dataset, setDataset] = useState<DatasetRecord | null>(null);
   const [datasets, setDatasets] = useState<DatasetRecord[]>([]);
   const [datasetLoaded, setDatasetLoaded] = useState(false);
@@ -109,34 +112,24 @@ export const useDatasetEditorDatasetState = ({
     [resources, selectedResourceId]
   );
 
-  // Two persist calls can happen in the same event tick (e.g. creating a
-  // reference target and immediately writing the reference onto the current
-  // resource). Resolving against a ref instead of the render-time closure
-  // keeps the second write from dropping the first one.
-  const resourcesRef = useRef(resources);
-  useEffect(() => {
-    resourcesRef.current = resources;
-  }, [resources]);
-
-  const persistResources = (
-    next: DatasetResource[] | ((previous: DatasetResource[]) => DatasetResource[])
-  ) => {
-    const resolved = typeof next === "function" ? next(resourcesRef.current) : next;
-    const sorted = sortResources(resolved);
-    resourcesRef.current = sorted;
-    setResources(sorted);
-    saveDatasetResources(datasetId, sorted);
+  const persistResources = (update: (previous: DatasetResource[]) => DatasetResource[]) => {
+    const saved = writeDatasetChange(locale, () =>
+      saveDatasetResources(datasetId, (previous) => sortResources(update(previous)))
+    );
+    if (!saved) return false;
+    setResources(saved);
+    return true;
   };
 
   const handleUpdateResource = (nextResource: DatasetResource) => {
-    persistResources((previous) => [
+    return persistResources((previous) => [
       nextResource,
       ...previous.filter((entry) => entry.id !== nextResource.id),
     ]);
   };
 
   const handleSelectResource = (resourceId: string, options?: { recordHistory?: boolean }) => {
-    const target = resourcesRef.current.find((entry) => entry.id === resourceId);
+    const target = resources.find((entry) => entry.id === resourceId);
     if (!target) return;
 
     const shouldRecordHistory = options?.recordHistory !== false;

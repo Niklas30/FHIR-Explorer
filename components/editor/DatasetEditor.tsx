@@ -34,6 +34,7 @@ import { buildDependencyGraph } from "@/lib/fhir-importer/dependency-graph";
 import type { PackageRecord } from "@/lib/fhir-importer/types";
 import { byLocale } from "@/lib/i18n/select";
 import { toast } from "sonner";
+import { writeDatasetChange } from "@/components/overview/dataset-write";
 import { exportDatasetAction } from "@/components/overview/datasetActions";
 import { exportProject } from "@/components/overview/exportActions";
 import { datasetEditorText } from "@/components/editor/dataset-editor/text";
@@ -267,16 +268,18 @@ export const DatasetEditor = ({ datasetId }: DatasetEditorProps) => {
   };
 
   const handleSaveDatasetInfo = (payload: { id: string; name: string; projectKey: string }) => {
-    if (!dataset) return;
-    if (dataset.id !== payload.id) return;
+    if (!dataset) return false;
+    if (dataset.id !== payload.id) return false;
     const nextDataset: DatasetRecord = {
       ...dataset,
       name: payload.name,
       projectKey: payload.projectKey,
     };
-    const nextDatasets = upsertDataset(nextDataset);
+    const nextDatasets = writeDatasetChange(locale, () => upsertDataset(nextDataset));
+    if (!nextDatasets) return false;
     setDataset(nextDataset);
     setDatasets(nextDatasets);
+    return true;
   };
 
   const editorCommands = createEditorCommands({
@@ -306,7 +309,6 @@ export const DatasetEditor = ({ datasetId }: DatasetEditorProps) => {
     createResource,
     createReferenceTarget: handleCreateReferenceTarget,
   } = useDatasetResourceActions({
-    datasetId,
     persistResources,
     resolveStructureDefinition,
     text,
@@ -318,8 +320,7 @@ export const DatasetEditor = ({ datasetId }: DatasetEditorProps) => {
 
   const handleCreateResource = (payload: { profileUrl: string; resourceId?: string }) => {
     if (!registryState) return;
-    createResource(payload);
-    setCreateDialogOpen(false);
+    if (createResource(payload)) setCreateDialogOpen(false);
   };
 
   const handleExportConfirm = async () => {

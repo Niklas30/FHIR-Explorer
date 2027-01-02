@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { writeDatasetChange } from "@/components/overview/dataset-write";
 import { Check, Copy, Download, Lock, Share2 } from "lucide-react";
 import { useI18n } from "@/components/i18n/I18nProvider";
 import { byLocale } from "@/lib/i18n/select";
@@ -21,8 +22,7 @@ import type { DependencyGraph } from "@/lib/fhir-importer/dependency-graph";
 import type { PackageRecord, ResourcePayload } from "@/lib/fhir-importer/types";
 import { getStructureDefinitionByCanonical, type StructureDefinition } from "@/lib/fhir-editor/registry";
 import type { DatasetRecord } from "@/lib/datasets/storage";
-import { upsertDataset } from "@/lib/datasets/storage";
-import { saveDatasetResources } from "@/lib/datasets/content";
+import { insertDatasets } from "@/lib/datasets/storage";
 import { createDatasetId } from "@/components/overview/utils";
 import type {
   AuthoredProjectRecord,
@@ -223,9 +223,8 @@ export const ProjectWorkspace = ({
       projectKey: record.key,
       createdAt: Date.now(),
     };
-    upsertDataset(dataset);
-    void saveDatasetResources(dataset.id, []);
-    router.push(`/${dataset.id}`);
+    const result = writeDatasetChange(locale, () => insertDatasets([{ dataset, resources: [] }]));
+    if (result) router.push(`/${result.inserted[0].id}`);
   };
 
   const isProfileLike =

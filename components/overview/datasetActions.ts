@@ -2,19 +2,19 @@
 
 import JSZip from "jszip";
 import { toast } from "sonner";
+import { writeDatasetChange } from "@/components/overview/dataset-write";
+import type { Locale } from "@/lib/i18n/types";
 import { logger } from "@/lib/logger";
 import type { PackageRecord } from "@/lib/fhir-importer/types";
 import {
   removeDataset,
   removeDatasetsForProject,
-  upsertDataset,
+  insertDatasets,
   type DatasetRecord,
 } from "@/lib/datasets/storage";
 import {
-  clearDatasetResources,
   hydrateDatasetResources,
   loadDatasetResources,
-  saveDatasetResources,
 } from "@/lib/datasets/content";
 import type { OverviewText } from "@/components/overview/types";
 import {
@@ -35,6 +35,7 @@ export const createDatasetAction = ({
   datasetName,
   isProjectDatasetSelectable,
   text,
+  locale,
   setDatasets,
   onClose,
 }: {
@@ -42,6 +43,7 @@ export const createDatasetAction = ({
   datasetName: string;
   isProjectDatasetSelectable: (projectKey: string) => boolean;
   text: OverviewText;
+  locale: Locale;
   setDatasets: DatasetListSetter;
   onClose: () => void;
 }) => {
@@ -64,9 +66,9 @@ export const createDatasetAction = ({
     projectKey: selectedProject.key,
     createdAt: Date.now(),
   };
-  const next = upsertDataset(dataset);
-  saveDatasetResources(dataset.id, []);
-  setDatasets(next);
+  const result = writeDatasetChange(locale, () => insertDatasets([{ dataset, resources: [] }]));
+  if (!result) return;
+  setDatasets(result.datasets);
   onClose();
   toast.success(text.datasetCreated);
 };
@@ -120,9 +122,8 @@ export const importDatasetAction = async ({
       createdAt: Date.now(),
     };
     const resources = hydrateDatasetResources(Array.isArray(extracted.resources) ? extracted.resources : []);
-    saveDatasetResources(dataset.id, resources);
-    const next = upsertDataset(dataset);
-    setDatasets(next);
+    const result = insertDatasets([{ dataset, resources }]);
+    setDatasets(result.datasets);
     onClose();
     onClearImportFile();
     toast.success(text.datasetImported);
@@ -135,16 +136,18 @@ export const importDatasetAction = async ({
 export const deleteDatasetAction = ({
   dataset,
   text,
+  locale,
   setDatasets,
 }: {
   dataset: DatasetRecord;
   text: OverviewText;
+  locale: Locale;
   setDatasets: DatasetListSetter;
 }) => {
   const ok = window.confirm(formatText(text.confirmDeleteDataset, { name: dataset.name }));
   if (!ok) return;
-  clearDatasetResources(dataset.id);
-  const next = removeDataset(dataset.id);
+  const next = writeDatasetChange(locale, () => removeDataset(dataset.id));
+  if (!next) return;
   setDatasets(next);
   toast.success(text.datasetDeleted);
 };
@@ -154,12 +157,14 @@ export const duplicateDatasetAction = ({
   datasets,
   isProjectDatasetSelectable,
   text,
+  locale,
   setDatasets,
 }: {
   dataset: DatasetRecord;
   datasets: DatasetRecord[];
   isProjectDatasetSelectable: (projectKey: string) => boolean;
   text: OverviewText;
+  locale: Locale;
   setDatasets: DatasetListSetter;
 }) => {
   if (!isProjectDatasetSelectable(dataset.projectKey)) {
@@ -191,10 +196,9 @@ export const duplicateDatasetAction = ({
     updatedAt: duplicated.createdAt,
     lastSelectedAt: undefined,
   }));
-  saveDatasetResources(duplicated.id, copiedResources);
-
-  const next = upsertDataset(duplicated);
-  setDatasets(next);
+  const result = writeDatasetChange(locale, () => insertDatasets([{ dataset: duplicated, resources: copiedResources }]));
+  if (!result) return;
+  setDatasets(result.datasets);
   toast.success(formatText(text.datasetDuplicated, { name: duplicated.name }));
 };
 
@@ -262,15 +266,15 @@ export const deleteProjectAction = async ({
   project,
   canDeleteProject,
   text,
+  locale,
   deletePackage,
-  datasets,
   setDatasets,
 }: {
   project: PackageRecord;
   canDeleteProject: (projectKey: string) => boolean;
   text: OverviewText;
+  locale: Locale;
   deletePackage: (packageKey: string) => Promise<void>;
-  datasets: DatasetRecord[];
   setDatasets: DatasetListSetter;
 }) => {
   if (!canDeleteProject(project.key)) {
@@ -284,11 +288,8 @@ export const deleteProjectAction = async ({
   );
   if (!ok) return;
   await deletePackage(project.key);
-  const datasetIds = datasets.filter((dataset) => dataset.projectKey === project.key).map((dataset) => dataset.id);
-  for (const datasetId of datasetIds) {
-    clearDatasetResources(datasetId);
-  }
-  const next = removeDatasetsForProject(project.key);
+  const next = writeDatasetChange(locale, () => removeDatasetsForProject(project.key));
+  if (!next) return;
   setDatasets(next);
   toast.success(text.projectDeleted);
 };

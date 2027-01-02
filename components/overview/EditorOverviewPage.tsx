@@ -12,9 +12,9 @@ import {
   removeDatasetsForProject,
   upsertDataset,
 } from "@/lib/datasets/storage";
-import { clearAllDatasetResources, clearDatasetResources } from "@/lib/datasets/content";
 import { byLocale } from "@/lib/i18n/select";
 import { toast } from "sonner";
+import { writeDatasetChange } from "@/components/overview/dataset-write";
 import { logger } from "@/lib/logger";
 import { EditorOverviewLayout } from "@/components/overview/EditorOverviewLayout";
 import { NewProjectDialog } from "@/components/overview/dialogs/NewProjectDialog";
@@ -271,9 +271,12 @@ export default function EditorOverviewPage() {
 
   const handleSaveDatasetInfo = (payload: { id: string; name: string; projectKey: string }) => {
     const existing = datasets.find((entry) => entry.id === payload.id);
-    if (!existing) return;
+    if (!existing) return false;
     const nextDataset: DatasetRecord = { ...existing, name: payload.name, projectKey: payload.projectKey };
-    setDatasets(upsertDataset(nextDataset));
+    const result = writeDatasetChange(locale, () => upsertDataset(nextDataset));
+    if (!result) return false;
+    setDatasets(result);
+    return true;
   };
 
   const exportDatasetOptions = useMemo(() => {
@@ -300,6 +303,7 @@ export default function EditorOverviewPage() {
 
   const handleConfirmCreateDataset = () => {
     createDatasetAction({
+      locale,
       selectedProject,
       datasetName,
       isProjectDatasetSelectable,
@@ -328,17 +332,16 @@ export default function EditorOverviewPage() {
         formatText(text.confirmDeleteProject, { project: `${project.id}@${project.version}` })
       );
       if (!ok) return;
+      const result = writeDatasetChange(locale, () => removeDatasetsForProject(project.key));
+      if (!result) return;
       removeProject(project.key);
       void clearProjectResources(project.key);
-      for (const dataset of datasets.filter((entry) => entry.projectKey === project.key)) {
-        clearDatasetResources(dataset.id);
-      }
-      setDatasets(removeDatasetsForProject(project.key));
+      setDatasets(result);
       authored.refresh();
       toast.success(text.projectDeleted);
       return;
     }
-    await deleteProjectAction({ project, canDeleteProject, text, deletePackage, datasets, setDatasets });
+    await deleteProjectAction({ project, canDeleteProject, text, locale, deletePackage, setDatasets });
   };
 
   const handleExportConfirm = async () => {
@@ -372,7 +375,6 @@ export default function EditorOverviewPage() {
     if (!ok) return;
     try {
       await clearAllData();
-      clearAllDatasetResources();
       clearDatasets();
       setDatasets([]);
       setSelectedProject(null);
@@ -418,9 +420,9 @@ export default function EditorOverviewPage() {
         onExportDataset={(dataset) => void exportDatasetAction({ dataset, mode: "package", exportFormat, text })}
         onOpenDatasetInfo={handleOpenDatasetInfo}
         onDuplicateDataset={(dataset) =>
-          duplicateDatasetAction({ dataset, datasets, isProjectDatasetSelectable, text, setDatasets })
+          duplicateDatasetAction({ dataset, locale, datasets, isProjectDatasetSelectable, text, setDatasets })
         }
-        onDeleteDataset={(dataset) => deleteDatasetAction({ dataset, text, setDatasets })}
+        onDeleteDataset={(dataset) => deleteDatasetAction({ dataset, locale, text, setDatasets })}
         onDeleteProject={(project) => void handleDeleteProject(project)}
         canDeleteProject={canDeleteProject}
         deleteReasonFor={deleteReasonFor}

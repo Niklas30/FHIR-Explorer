@@ -1,4 +1,4 @@
-import { logger } from "@/lib/logger";
+import { loadDatasetStore, updateDatasetStore } from "./local-store";
 
 export type DatasetResource = {
   id: string;
@@ -11,50 +11,8 @@ export type DatasetResource = {
   lastSelectedAt?: number;
 };
 
-type DatasetResourceStore = Record<string, DatasetResource[]>;
-
-const STORAGE_KEY = "fhir-explorer-dataset-resources";
-
 const isRecord = (value: unknown): value is Record<string, unknown> => {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
-};
-
-const loadStore = (): DatasetResourceStore => {
-  if (typeof window === "undefined") return {};
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    if (!isRecord(parsed)) return {};
-    const store: DatasetResourceStore = {};
-    for (const [datasetId, resources] of Object.entries(parsed)) {
-      if (!Array.isArray(resources)) continue;
-      store[datasetId] = resources.filter(
-        (entry): entry is DatasetResource =>
-          isRecord(entry) &&
-          typeof entry.id === "string" &&
-          typeof entry.resourceType === "string" &&
-          isRecord(entry.content) &&
-          typeof entry.createdAt === "number" &&
-          typeof entry.updatedAt === "number" &&
-          (typeof entry.lastSelectedAt === "number" ||
-            typeof entry.lastSelectedAt === "undefined")
-      );
-    }
-    return store;
-  } catch (error) {
-    logger.error("Failed to load dataset resources", { error });
-    return {};
-  }
-};
-
-const saveStore = (store: DatasetResourceStore) => {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
-  } catch (error) {
-    logger.error("Failed to save dataset resources", { error });
-  }
 };
 
 export const createDatasetResourceId = () => {
@@ -74,58 +32,38 @@ const extractTitle = (resource: Record<string, unknown>) => {
   return undefined;
 };
 
-export const loadDatasetResources = (datasetId: string): DatasetResource[] => {
-  const store = loadStore();
-  return store[datasetId] ?? [];
-};
+export const loadDatasetResources = (datasetId: string): DatasetResource[] =>
+  loadDatasetStore().resources[datasetId] ?? [];
 
 export const saveDatasetResources = (
   datasetId: string,
-  resources: DatasetResource[]
-) => {
-  const store = loadStore();
-  store[datasetId] = resources;
-  saveStore(store);
-};
+  update: DatasetResource[] | ((previous: DatasetResource[]) => DatasetResource[])
+): DatasetResource[] =>
+  updateDatasetStore((store) => {
+    const previous = store.resources[datasetId] ?? [];
+    const resources = typeof update === "function" ? update(previous) : update;
+    store.resources[datasetId] = resources;
+    return resources;
+  });
 
-export const upsertDatasetResource = (
-  datasetId: string,
-  resource: DatasetResource
-): DatasetResource[] => {
-  const current = loadDatasetResources(datasetId);
-  const next = [
+export const upsertDatasetResource = (datasetId: string, resource: DatasetResource) =>
+  saveDatasetResources(datasetId, (previous) => [
     resource,
-    ...current.filter((entry) => entry.id !== resource.id),
-  ];
-  saveDatasetResources(datasetId, next);
-  return next;
-};
+    ...previous.filter((entry) => entry.id !== resource.id),
+  ]);
 
-export const removeDatasetResource = (
-  datasetId: string,
-  resourceId: string
-): DatasetResource[] => {
-  const next = loadDatasetResources(datasetId).filter(
-    (entry) => entry.id !== resourceId
-  );
-  saveDatasetResources(datasetId, next);
-  return next;
-};
+export const removeDatasetResource = (datasetId: string, resourceId: string) =>
+  saveDatasetResources(datasetId, (previous) => previous.filter((entry) => entry.id !== resourceId));
 
-export const clearDatasetResources = (datasetId: string) => {
-  const store = loadStore();
-  delete store[datasetId];
-  saveStore(store);
-};
+export const clearDatasetResources = (datasetId: string) =>
+  updateDatasetStore((store) => {
+    delete store.resources[datasetId];
+  });
 
-export const clearAllDatasetResources = () => {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.removeItem(STORAGE_KEY);
-  } catch (error) {
-    logger.error("Failed to clear dataset resources", { error });
-  }
-};
+export const clearAllDatasetResources = () =>
+  updateDatasetStore((store) => {
+    store.resources = {};
+  });
 
 export const hydrateDatasetResources = (resources: unknown[]): DatasetResource[] => {
   const now = Date.now();

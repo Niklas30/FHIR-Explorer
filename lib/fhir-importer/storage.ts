@@ -77,20 +77,49 @@ export class ImporterStorage {
     await tx.done;
   }
 
-  async putPackage(record: PackageRecord) {
+  async writePackage(
+    record: PackageRecord,
+    index: ResourceIndexEntry[],
+    payloads: ResourcePayload[]
+  ): Promise<boolean> {
     const db = await this.dbPromise;
-    await db.put("packages", record);
-  }
+    const tx = db.transaction(["packages", "resourceIndex", "resourcePayloads"], "readwrite");
+    const packages = tx.objectStore("packages");
+    const resourceIndex = tx.objectStore("resourceIndex");
+    const resourcePayloads = tx.objectStore("resourcePayloads");
+    const committed = tx.done;
+    // A request may fail before control reaches the final await.
+    void committed.catch(() => {});
 
-  async putResourceIndex(entries: ResourceIndexEntry[]) {
-    const db = await this.dbPromise;
-    const tx = db.transaction("resourceIndex", "readwrite");
+    try {
+      const existing = await packages.get(record.key);
+      const missingIndex = existing
+        ? (await Promise.all(index.map(async (entry) =>
+          await resourceIndex.getKey(entry.key) === undefined ? entry : null
+        ))).filter((entry) => entry !== null)
+        : index;
+      const missingPayloads = existing
+        ? (await Promise.all(payloads.map(async (entry) =>
+          await resourcePayloads.getKey(entry.key) === undefined ? entry : null
+        ))).filter((entry) => entry !== null)
+        : payloads;
 
-    for (const entry of entries) {
-      await tx.store.put(entry);
+      // Older versions could leave a package record without all its resources.
+      for (const entry of missingIndex) await resourceIndex.put(entry);
+      for (const entry of missingPayloads) await resourcePayloads.put(entry);
+      if (!existing) await packages.put(record);
+
+      await committed;
+      return !existing || missingIndex.length > 0 || missingPayloads.length > 0;
+    } catch (error) {
+      try {
+        tx.abort();
+      } catch {
+        // IndexedDB may have already aborted the transaction.
+      }
+      await committed.catch(() => {});
+      throw error;
     }
-
-    await tx.done;
   }
 
   async deleteResourceIndexByPackageKeys(packageKeys: string[]) {
@@ -105,17 +134,6 @@ export class ImporterStorage {
         await cursor.delete();
       }
       cursor = await cursor.continue();
-    }
-
-    await tx.done;
-  }
-
-  async putResourcePayloads(entries: ResourcePayload[]) {
-    const db = await this.dbPromise;
-    const tx = db.transaction("resourcePayloads", "readwrite");
-
-    for (const entry of entries) {
-      await tx.store.put(entry);
     }
 
     await tx.done;

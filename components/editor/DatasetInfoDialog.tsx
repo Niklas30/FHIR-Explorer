@@ -19,7 +19,7 @@ type DatasetInfoDialogProps = {
   dataset: DatasetRecord | null;
   projectSuggestions: DatasetProjectSuggestion[];
   onOpenDependencyTree: (projectKey: string) => void;
-  onSave: (next: { id: string; name: string; projectKey: string }) => void;
+  onSave: (next: { id: string; name: string; projectKey: string }) => boolean;
 };
 
 export const DatasetInfoDialog = ({
@@ -167,7 +167,7 @@ export const DatasetInfoDialog = ({
       toast.error(text.projectKeyRequired);
       return;
     }
-    onSave({ id: dataset.id, name: nextName, projectKey: nextProjectKey });
+    if (!onSave({ id: dataset.id, name: nextName, projectKey: nextProjectKey })) return;
     onOpenChange(false);
     toast.success(text.datasetInfoUpdated);
   };
